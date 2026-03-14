@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Cameras - Wildlife Detection System{% endblock %}
+
+{% block content %}
+<div class="cameras-page">
+    <div class="page-header">
+        <h1>📷 Camera Management</h1>
+        <button id="btn-add-camera" class="btn btn-primary">Add Camera</button>
+    </div>
+
+    <!-- Camera Grid -->
+    <div class="cameras-grid">
+        <!-- Camera Card 1 -->
+        <div class="camera-card">
+            <div class="camera-feed">
+                <img src="{{ url_for('video_feed') }}" alt="Camera Feed">
+                <div class="camera-status">
+                    <span class="status-dot online"></span>
+                    <span>Live</span>
+                </div>
+            </div>
+            <div class="camera-info">
+                <h3>Main Highway Camera</h3>
+                <p class="location">📍 Highway NH44 Zone 1</p>
+                <div class="camera-details">
+                    <span>🎥 640x480</span>
+                    <span>🎬 30 FPS</span>
+                </div>
+                <div class="camera-actions">
+                    <button class="btn btn-sm btn-secondary">Configure</button>
+                    <button class="btn btn-sm btn-danger">Disable</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Wildlife Detection System{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <!-- Statistics Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon">🎯</div>
+            <div class="stat-info">
+                <h3 id="total-detections">0</h3>
+                <p>Total Detections</p>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon">📱</div>
+            <div class="stat-info">
+                <h3 id="total-alerts">0</h3>
+                <p>Alerts Sent</p>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-info">
+                <h3 id="recent-detections">0</h3>
+                <p>Last 24 Hours</p>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-icon">🎥</div>
+            <div class="stat-info">
+                <h3 id="active-cameras">1</h3>
+                <p>Active Cameras</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="dashboard-grid">
+        <!-- Live Feed -->
+        <div class="card live-feed">
+            <div class="card-header">
+                <h2>📹 Live Camera Feed</h2>
+                <div class="status-indicator">
+                    <span class="status-dot" id="camera-status"></span>
+                    <span id="camera-status-text">Connecting...</span>
+                </div>
+            </div>
+            <div class="card-content">
+                <div class="video-container">
+                    <img id="live-video" src="{{ url_for('video_feed') }}" alt="Live Camera Feed">
+                    <div class="overlay" id="detection-overlay">
+                        <span id="detection-status">No Detection</span>
+                    </div>
+                </div>
+                <div class="controls">
+                    <button id="btn-start-detection" class="btn btn-primary">Start Detection</button>
+                    <button id="btn-stop-detection" class="btn btn-danger">Stop Detection</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Detections -->
+        <div class="card recent-detections">
+            <div class="card-header">
+                <h2>🦌 Recent Animal Detections</h2>
+                <a href="{{ url_for('alerts_page') }}" class="view-all">View All</a>
+            </div>
+            <div class="card-content">
+                <div id="detections-list" class="list-container">
+                    <div class="loading">Loading detections...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Status -->
+        <div class="card system-status">
+            <div class="card-header">
+                <h2>⚙️ System Status</h2>
+            </div>
+            <div class="card-content">
+                <div class="status-list">
+                    <div class="status-item">
+                        <span class="status-label">AI Detector:</span>
+                        <span class="status-value" id="detector-status">Checking...</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">SMS Alerts:</span>
+                        <span class="status-value" id="sms-status">Checking...</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">LED Display:</span>
+                        <span class="status-value" id="led-status">Checking...</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Audio Alerts:</span>
+                        <span class="status-value" id="audio-status">Checking...</span>
+                    </div>
+                </div>
+                <button id="btn-refresh-status" class="btn btn-secondary mt-3">Refresh Status</button>
+            </div>
+        </div>
+
+        <!-- Animal Distribution -->
+        <div class="card animal-stats">
+            <div class="card-header">
+                <h2>📈 Animal Detection Stats</h2>
+            </div>
+            <div class="card-content">
+                <canvas id="animal-chart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize dashboard
+document.addEventListener('DOMContentLoaded', function() {
+    loadStatistics();
+    loadRecentDetections();
+    checkSystemStatus();
+    setupWebSocket();
+    setupEventListeners();
+});
+
+// Load statistics
+async function loadStatistics() {
+    try {
+        const response = await fetch('/api/statistics');
+        const stats = await response.json();
+        
+        document.getElementById('total-detections').textContent = stats.total_detections;
+        document.getElementById('total-alerts').textContent = stats.total_alerts;
+        document.getElementById('recent-detections').textContent = stats.recent_detections;
+        
+        // Update chart if exists
+        updateAnimalChart(stats.animal_counts);
+    } catch (error) {
+        console.error('Error loading statistics:', error);
+    }
+}
+
+// Load recent detections
+async function loadRecentDetections() {
+    try {
+        const response = await fetch('/api/detections?limit=10');
+        const detections = await response.json();
+        
+        const container = document.getElementById('detections-list');
+        
+        if (detections.length === 0) {
+            container.innerHTML = '<div class="empty-state">No detections yet</div>';
+            return;
+        }
+        
+        container.innerHTML = detections.map(det => `
+            <div class="detection-item">
+                <div class="detection-icon">${getAnimalEmoji(det.animal_type)}</div>
+                <div class="detection-info">
+                    <div class="detection-title">${capitalizeFirst(det.animal_type)}</div>
+                    <div class="detection-meta">
+                        <span>Confidence: ${(det.confidence * 100).toFixed(1)}%</span>
+                        <span>•</span>
+                        <span>${formatTimeAgo(det.timestamp)}</span>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading detections:', error);
+        document.getElementById('detections-list').innerHTML = 
+            '<div class="error">Failed to load detections</div>';
+    }
+}
+
+// Check system status
+async function checkSystemStatus() {
+    try {
+        const response = await fetch('/api/services/status');
+        const status = await response.json();
+        
+        // Update status indicators
+        updateStatusIndicator('detector-status', status.detector.loaded);
+        updateStatusIndicator('sms-status', status.sms.configured);
+        updateStatusIndicator('led-status', status.led.connected);
+        updateStatusIndicator('audio-status', status.audio.enabled);
+    } catch (error) {
+        console.error('Error checking system status:', error);
+    }
+}
+
+// Setup WebSocket connection
+function setupWebSocket() {
+    window.socket = io();
+    
+    socket.on('connect', function() {
+        console.log('Connected to server');
+        document.getElementById('camera-status').classList.add('connected');
+        document.getElementById('camera-status-text').textContent = 'Connected';
+    });
+    
+    socket.on('disconnect', function() {
+        console.log('Disconnected from server');
+        document.getElementById('camera-status').classList.remove('connected');
+        document.getElementById('camera-status-text').textContent = 'Disconnected';
+    });
+    
+    socket.on('detection', function(data) {
+        // Handle real-time detection event
+        showDetectionNotification(data);
+        loadRecentDetections(); // Refresh list
+        loadStatistics(); // Update stats
+    });
+}
+
+// Setup event listeners
+function setupEventListeners() {
+    document.getElementById('btn-start-detection').addEventListener('click', function() {
+        socket.emit('start_detection');
+    });
+    
+    document.getElementById('btn-stop-detection').addEventListener('click', function() {
+        socket.emit('stop_detection');
+    });
+    
+    document.getElementById('btn-refresh-status').addEventListener('click', function() {
+        checkSystemStatus();
+    });
+}
+
+// Helper functions
+function updateStatusIndicator(elementId, isOnline) {
+    const element = document.getElementById(elementId);
+    element.textContent = isOnline ? 'Online' : 'Offline';
+    element.className = 'status-value ' + (isOnline ? 'online' : 'offline');
+}
+
+function showDetectionNotification(data) {
+    // Show notification overlay
+    const overlay = document.getElementById('detection-overlay');
+    const status = document.getElementById('detection-status');
+    
+    status.textContent = `${data.animal_type.toUpperCase()} DETECTED!`;
+    overlay.classList.add('active');
+    
+    setTimeout(() => {
+        overlay.classList.remove('active');
+    }, 3000);
+}
+
+function getAnimalEmoji(animal) {
+    const emojis = {
+        'deer': '🦌',
+        'cow': '🐄',
+        'dog': '🐕',
+        'elephant': '🐘',
+        'bear': '🐻',
+        'horse': '🐴',
+        'sheep': '🐑',
+        'cat': '🐱',
+        'bird': '🐦',
+        'zebra': '🦓',
+        'giraffe': '🦒'
+    };
+    return emojis[animal.toLowerCase()] || '🦌';
+}
+
+function capitalizeFirst(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+function formatTimeAgo(timestamp) {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const seconds = Math.floor((now - date) / 1000);
+    
+    if (seconds < 60) return 'Just now';
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+    return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+function updateAnimalChart(animalCounts) {
+    // Simple bar chart implementation
+    const canvas = document.getElementById('animal-chart');
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    const labels = Object.keys(animalCounts);
+    const values = Object.values(animalCounts);
+    
+    // Clear canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    if (labels.length === 0) {
+        ctx.font = '14px Arial';
+        ctx.fillStyle = '#999';
+        ctx.textAlign = 'center';
+        ctx.fillText('No data available', canvas.width / 2, canvas.height / 2);
+        return;
+    }
+    
+    // Draw simple bars
+    const maxWidth = canvas.width - 40;
+    const maxHeight = canvas.height - 40;
+    const barWidth = Math.min(40, (maxWidth / labels.length) - 10);
+    const maxValue = Math.max(...values, 1);
+    
+    labels.forEach((label, i) => {
+        const x = 20 + i * (barWidth + 10);
+        const barHeight = (values[i] / maxValue) * maxHeight;
+        const y = canvas.height - 20 - barHeight;
+        
+        // Draw bar
+        ctx.fillStyle = '#4CAF50';
+        ctx.fillRect(x, y, barWidth, barHeight);
+        
+        // Draw label
+        ctx.fillStyle = '#333';
+        ctx.font = '10px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(label.substring(0, 8), x + barWidth / 2, canvas.height - 5);
+        
+        // Draw value
+        ctx.fillText(values[i], x + barWidth / 2, y - 5);
+    });
+}
+</script>
+{% endblock %}

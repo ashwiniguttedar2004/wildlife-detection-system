@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}Alert History - Wildlife Detection System{% endblock %}
+
+{% block content %}
+<div class="alerts-page">
+    <div class="page-header">
+        <h1>📱 Alert History</h1>
+        <button id="btn-export-alerts" class="btn btn-secondary">Export Alerts</button>
+    </div>
+
+    <!-- Filters -->
+    <div class="card filters">
+        <div class="filter-group">
+            <label for="filter-type">Alert Type:</label>
+            <select id="filter-type">
+                <option value="all">All Types</option>
+                <option value="sms">SMS</option>
+                <option value="led">LED Display</option>
+                <option value="audio">Audio</option>
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label for="filter-status">Status:</label>
+            <select id="filter-status">
+                <option value="all">All Statuses</option>
+                <option value="sent">Sent</option>
+                <option value="delivered">Delivered</option>
+                <option value="failed">Failed</option>
+            </select>
+        </div>
+        
+        <div class="filter-group">
+            <label for="filter-date">Date Range:</label>
+            <input type="date" id="filter-date-from">
+            <span>to</span>
+            <input type="date" id="filter-date-to">
+        </div>
+        
+        <button id="btn-apply-filters" class="btn btn-primary">Apply Filters</button>
+    </div>
+
+    <!-- Alerts List -->
+    <div class="card">
+        <div class="card-header">
+            <h2>Recent Alerts</h2>
+            <span id="alerts-count" class="badge">0 alerts</span>
+        </div>
+        <div class="card-content">
+            <div id="alerts-list" class="alerts-list">
+                <div class="loading">Loading alerts...</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    loadAlerts();
+    setupFilters();
+});
+
+async function loadAlerts(filters = {}) {
+    try {
+        const params = new URLSearchParams(filters);
+        const response = await fetch(`/api/alerts?limit=100&${params}`);
+        const alerts = await response.json();
+        
+        const container = document.getElementById('alerts-list');
+        const countElement = document.getElementById('alerts-count');
+        
+        countElement.textContent = `${alerts.length} alerts`;
+        
+        if (alerts.length === 0) {
+            container.innerHTML = '<div class="empty-state">No alerts found</div>';
+            return;
+        }
+        
+        container.innerHTML = alerts.map(alert => `
+            <div class="alert-item ${alert.status}">
+                <div class="alert-icon">${getAlertTypeIcon(alert.alert_type)}</div>
+                <div class="alert-details">
+                    <div class="alert-header">
+                        <span class="alert-type-badge">${alert.alert_type.toUpperCase()}</span>
+                        <span class="alert-status-badge ${alert.status}">${alert.status}</span>
+                    </div>
+                    <div class="alert-message">${escapeHtml(alert.message)}</div>
+                    <div class="alert-meta">
+                        <span>🕐 ${formatDateTime(alert.timestamp)}</span>
+                        ${alert.recipient ? `<span>📱 ${alert.recipient}</span>` : ''}
+                        ${alert.detection_id ? `<span>🔗 Detection #${alert.detection_id}</span>` : ''}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading alerts:', error);
+        document.getElementById('alerts-list').innerHTML = 
+            '<div class="error">Failed to load alerts</div>';
+    }
+}
+
+function setupFilters() {
+    document.getElementById('btn-apply-filters').addEventListener('click', function() {
+        const type = document.getElementById('filter-type').value;
+        const status = document.getElementById('filter-status').value;
+        const dateFrom = document.getElementById('filter-date-from').value;
+        const dateTo = document.getElementById('filter-date-to').value;
+        
+        const filters = {};
+        if (type !== 'all') filters.type = type;
+        if (status !== 'all') filters.status = status;
+        if (dateFrom) filters.date_from = dateFrom;
+        if (dateTo) filters.date_to = dateTo;
+        
+        loadAlerts(filters);
+    });
+    
+    document.getElementById('btn-export-alerts').addEventListener('click', function() {
+        exportAlerts();
+    });
+}
+
+function exportAlerts() {
+    alert('Export functionality coming soon!');
+}
+
+function getAlertTypeIcon(type) {
+    const icons = {
+        'sms': '📱',
+        'led': '📺',
+        'audio': '🔊'
+    };
+    return icons[type] || '📢';
+}
+
+function formatDateTime(timestamp) {
+    const date = new Date(timestamp);
+    return date.toLocaleString();
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}
